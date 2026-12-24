@@ -1,0 +1,25 @@
+# 大文件都不进 git：贴图网格包和 .blend 在 Releases，Poly Haven 素材用 tools/ph.py 下，录音用 audio/fetch.py 下
+/assets/ph
+/scene/tex
+/scene/work/**/src/
+/scene/work/**/*.dylib
+/scene/work/**/*.so
+/audio/raw
+/audio/clips
+/audio/layers
+/audio/cues.json
+/render
+/out
+*.blend
+*.blend1
+*.wav
+*.mp4
+*.part
+/cloud/config.env
+/cloud/.sync
+/review/blind_*
+/review/keys
+.venv/
+Blender.app
+__pycache__/
+.DS_Store

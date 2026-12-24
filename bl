@@ -1,0 +1,63 @@
+#!/bin/bash
+# Blender 的启动器。本机同一时间只跑一个，后来的排队，免得把内存撑爆。
+#   ./bl preview  --mods hall --cam 0,4.52,1.22 --look 0,3.6,0.95 --out out/a.jpg     只搭几个模块，随便放机位，渲一张
+#   ./bl shots    --frames 1,390,960 --res 640x360 --spp 32 --out out/first            搭整个场景，渲片子里的第几帧
+#   ./bl open     laojia.blend                                                        打开工程
+#   ./bl run      脚本.py 参数…                                                        在后台 Blender 里跑一个脚本
+#   ./bl cloud | cloudshots | sh                                                      同样的事交给云端显卡（先看 docs/云渲染.md）
+# 找不到 Blender 就设环境变量：export BLENDER=/path/to/blender
+set -u
+cd "$(dirname "$0")"; ROOT=$PWD
+PY=${PYTHON:-$([[ -x .venv/bin/python ]] && echo .venv/bin/python || echo python3)}
+find_blender() {
+  local b
+  for b in "${BLENDER:-}" "$ROOT/Blender.app/Contents/MacOS/Blender" "$(command -v blender 2>/dev/null)" /Applications/Blender.app/Contents/MacOS/Blender; do
+    [[ -n "$b" && -x "$b" ]] && { echo "$b"; return; }
+  done
+  echo "找不到 Blender。装 5.2 LTS，或者 export BLENDER=/path/to/blender" >&2; exit 1
+}
+usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+[[ $# -eq 0 || $1 == -h || $1 == --help ]] && usage
+CMD=$1; shift
+case $CMD in
+  cloud)      exec "$PY" tools/rp.py "$@" ;;
+  cloudshots) exec "$PY" tools/rp.py shots "$@" ;;
+  sh)         exec "$PY" tools/rp.py sh "$@" ;;
+esac
+B=$(find_blender) || exit 1
+[[ $CMD == open ]] && exec "$B" "$@"
+
+LOCK=${TMPDIR:-/tmp}/hometown_bl.lock; W=0
+until mkdir "$LOCK" 2>/dev/null; do
+  P=$(cat "$LOCK/pid" 2>/dev/null)
+  if [[ -n "$P" ]] && ! kill -0 "$P" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
+  sleep 1; W=$((W + 1)); (( W % 60 == 0 )) && echo "前面还有一个在渲，已经排了 ${W} 秒…" >&2
+done
+echo $$ > "$LOCK/pid"; LOG=$(mktemp "${TMPDIR:-/tmp}/hometown_XXXXXX"); trap 'rm -rf "$LOCK" "$LOG"' EXIT; trap 'exit 130' INT TERM
+blender() { nice -n 5 "$B" -b --factory-startup --python-exit-code 3 -P "$@" > "$LOG" 2>&1; }
+brief() { grep -E '^(BUILD|OBJECTS|RENDER|NOTE)|Error|Traceback|^ *File "' "$LOG" | grep -v ALSA | head -60; }
+value() { local want=$1 fallback=$2 prev=""; shift 2; for x in "$@"; do [[ $prev == "$want" ]] && { echo "$x"; return; }; prev=$x; done; echo "$fallback"; }
+
+case $CMD in
+  preview)
+    OUT=$(value --out "" "$@"); EV=$(value --ev 0 "$@"); [[ -z "$OUT" ]] && usage 1
+    EXR=$(mktemp "${TMPDIR:-/tmp}/hometown_XXXXXX").exr
+    blender tools/preview.py -- "$@" --exr "$EXR"; RC=$?; brief
+    [[ $RC == 0 ]] && "$PY" tools/tonemap.py "$EXR" "$OUT" "$EV"; rm -f "$EXR" "${EXR%.exr}"
+    ;;
+  shots)
+    OUT=$(value --out "" "$@"); EV=$(value --ev 0 "$@"); FRAMES=$(value --frames 1 "$@"); [[ -z "$OUT" ]] && usage 1
+    mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+    blender tools/shots.py -- "$@" --exr "$OUT/f.exr"; RC=$?; brief
+    for F in ${FRAMES//,/ }; do
+      N=$(printf 'f%05d' "$F"); [[ $FRAMES == *,* ]] && FROM=f_${N#f} || FROM=f
+      [[ -f "$OUT/$FROM.exr" ]] && mv "$OUT/$FROM.exr" "$OUT/$N.exr" && "$PY" tools/tonemap.py "$OUT/$N.exr" "$OUT/$N.jpg" "$EV"
+    done
+    ;;
+  run)
+    S=$1; shift; blender "$S" -- "$@"; RC=$?; grep -vE '^Fra:|^$|^Saved:|^Info: |^ Time:' "$LOG"
+    ;;
+  *) usage 1 ;;
+esac
+(( RC )) && { echo "Blender 退出码 ${RC}，日志末尾："; tail -20 "$LOG"; }
+exit "$RC"

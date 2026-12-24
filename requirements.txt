@@ -1,0 +1,8 @@
+# Python 3.10 以上。Blender 自带的 Python 不用装这些
+numpy>=1.24
+scipy>=1.12
+opencv-python-headless>=4.8
+OpenEXR>=3.3
+Pillow>=10
+soundfile>=0.12
+pyloudnorm>=0.1.1
