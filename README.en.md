@@ -4,7 +4,7 @@ A 46-second single take: someone back in the village for the holidays gets up fr
 
 [**Watch it on X**](https://x.com/GaryAIytb/status/2135698097284194445) · [中文](README.md)
 
-![Preview](docs/images/preview.gif)
+![Preview](docs/images/preview.webp)
 
 This repository has the whole project: scene code, camera path, lighting, the phone-look post-processing, sound, and the scripts plus a step-by-step guide for rendering on several cloud GPUs. The code comments and most documents are in Chinese.
 

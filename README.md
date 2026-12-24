@@ -4,7 +4,7 @@
 
 [**看成片（X）**](https://x.com/GaryAIytb/status/2135698097284194445) · [English](README.en.md)
 
-![片段预览](docs/images/preview.gif)
+![片段预览](docs/images/preview.webp)
 
 这里是整套工程：搭场景的代码、镜头路线、灯光、手机画质的后期、声音，还有把渲染拆到多台云显卡上的脚本和操作指引。
 
