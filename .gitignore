@@ -23,3 +23,12 @@
 Blender.app
 __pycache__/
 .DS_Store
+/video-to-scene/assets/pbr
+/video-to-scene/assets/ph
+/video-to-scene/assets/fonts
+/video-to-scene/scene/*/tex
+/video-to-scene/boom/raw
+/video-to-scene/out
+*.glb
+*.npz
+*.zip

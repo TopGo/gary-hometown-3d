@@ -1,0 +1,59 @@
+#!/bin/bash
+# 照视频搭场景的命令都从这里走。本机同一时间只开一个 Blender，后来的自动排队。
+#   ./v2s match   examples/cafe_match.json --draw out/match.jpg            从画面反推机位
+#   ./v2s overlay cafe s1_cafe                                             把坐标表的线框叠到画面上
+#   ./v2s preview --cam s1_cafe --res 640x360 --spp 32 --out out/a.jpg     搭场景，渲一张（参数见 tools/preview.py）
+#   ./v2s film    --walk walk --save out/cafe_walk.blend                   放好走动镜头，存成 .blend
+#   ./v2s render  out/cafe_walk.blend out/walk 1-240 --res 640x360         一帧一帧渲，断了重跑会接着渲
+#   ./v2s grade   film out/walk out/walk.mp4 --set cafe --fps 24           调色，压成视频
+#   ./v2s export  out/cafe.glb                                             导出 glTF，再查一遍
+#   ./v2s run     脚本.py 参数…                                             在后台 Blender 里跑一个脚本
+# 找不到 Blender 就设环境变量：export BLENDER=/path/to/blender
+# 不想等显卡第一次编译：V2S_DEVICE=CPU ./v2s …，小图用处理器渲就行
+set -u
+cd "$(dirname "$0")"; ROOT=$PWD; export V2S_ROOT=$ROOT
+PY=${PYTHON:-$(for p in .venv/bin/python ../.venv/bin/python; do [[ -x $p ]] && echo "$p" && break; done)}; PY=${PY:-python3}
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+find_blender() {
+  local b
+  for b in "${BLENDER:-}" "$ROOT/../Blender.app/Contents/MacOS/Blender" "$(command -v blender 2>/dev/null)" /Applications/Blender.app/Contents/MacOS/Blender; do
+    [[ -n "$b" && -x "$b" ]] && { echo "$b"; return; }
+  done
+  echo "找不到 Blender。装 5.2 LTS，或者 export BLENDER=/path/to/blender" >&2; exit 1
+}
+value() { local want=$1 fallback=$2 prev=""; shift 2; for x in "$@"; do [[ $prev == "$want" ]] && { echo "$x"; return; }; prev=$x; done; echo "$fallback"; }
+[[ $# -eq 0 || $1 == -h || $1 == --help ]] && usage
+CMD=$1; shift; mkdir -p out
+case $CMD in
+  match)   exec "$PY" tools/match_camera.py "$@" ;;
+  overlay) exec "$PY" tools/overlay.py "$@" ;;
+  grade)   exec "$PY" tools/grade.py "$@" ;;
+  walkmap) exec "$PY" tools/walk.py "$@" ;;
+esac
+B=$(find_blender) || exit 1
+
+LOCK=${TMPDIR:-/tmp}/hometown_bl.lock; W=0      # 跟仓库根目录的 ./bl 用同一把锁
+until mkdir "$LOCK" 2>/dev/null; do
+  P=$(cat "$LOCK/pid" 2>/dev/null)
+  if [[ -n "$P" ]] && ! kill -0 "$P" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
+  sleep 1; W=$((W + 1)); (( W % 60 == 0 )) && echo "前面还有一个在渲，已经排了 ${W} 秒…" >&2
+done
+echo $$ > "$LOCK/pid"; LOG=$(mktemp "${TMPDIR:-/tmp}/v2s_XXXXXX"); trap 'rm -rf "$LOCK" "$LOG"' EXIT; trap 'exit 130' INT TERM
+blender() { nice -n 5 "$B" -b --factory-startup --python-exit-code 3 -P "$@" > "$LOG" 2>&1; }
+brief() { grep -E '^(BUILD|RENDER|NOTE|FRAME)|Error|Traceback|^ *File "' "$LOG" | grep -v ALSA | head -60; }
+
+case $CMD in
+  preview)
+    OUT=$(value --out "" "$@"); SET=$(value --set cafe "$@"); CAM=$(value --cam s1_cafe "$@"); [[ -z "$OUT" ]] && usage 1
+    EXR=out/.preview_$$.exr
+    blender tools/preview.py -- "$@" --exr "$ROOT/$EXR"; RC=$?; brief
+    [[ $RC == 0 ]] && "$PY" tools/grade.py still "$EXR" "$OUT" --set "$SET" --cam "$CAM" --ev "$(value --ev 0 "$@")"; rm -f "$EXR"
+    ;;
+  film)    blender tools/film.py -- "$@"; RC=$?; brief ;;
+  render)  blender tools/frames.py -- "$@"; RC=$?; brief ;;
+  export)  blender tools/export.py -- "$@"; RC=$?; brief; [[ $RC == 0 ]] && "$PY" tools/glbcheck.py "$1" ;;
+  run)     S=$1; shift; blender "$S" -- "$@"; RC=$?; grep -vE '^Fra:|^$|^Saved:|^Info: |^ Time:' "$LOG" ;;
+  *)       usage 1 ;;
+esac
+(( RC )) && { echo "Blender 退出码 ${RC}，日志末尾："; tail -20 "$LOG"; }
+exit "$RC"

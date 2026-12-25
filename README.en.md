@@ -6,7 +6,11 @@ A 46-second single take: someone back in the village for the holidays gets up fr
 
 ![Preview](docs/images/preview.webp)
 
-This repository has the whole project: scene code, camera path, lighting, the phone-look post-processing, sound, and the scripts plus a step-by-step guide for rendering on several cloud GPUs. The code comments and most documents are in Chinese.
+**New in this repository:** [video-to-scene/](video-to-scene/README.en.md) takes the opposite route. It starts from an AI-generated video, solves the camera, and rebuilds the place as a 3D scene you can walk through and export to a game engine. It comes with a complete internet café and a simulated building collapse.
+
+![AI frame on the left, 3D scene on the right](docs/images/v2s_side.jpg)
+
+The rest of this page is about Old Home. This repository has the whole project: scene code, camera path, lighting, the phone-look post-processing, sound, and the scripts plus a step-by-step guide for rendering on several cloud GPUs. The code comments and most documents are in Chinese.
 
 ## What we worked on
 
